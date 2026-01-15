@@ -1,0 +1,42 @@
+/* estilos básicos */
+body {
+  font-family: Arial, sans-serif;
+  max-width: 900px;
+  margin: 20px auto;
+  padding: 10px;
+  color: #222;
+}
+
+h1, h2 { color: #222; }
+
+.box {
+  background: #f9f9f9;
+  border: 1px solid #eee;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+}
+
+#slots {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+
+.slot {
+  padding:8px 10px;
+  border-radius:6px;
+  background:#fff;
+  border:1px solid #ddd;
+  cursor:pointer;
+  min-width:110px;
+  text-align:center;
+}
+
+.slot.full {
+  opacity:0.5;
+  cursor:not-allowed;
+}
+
+button { padding:8px 12px; cursor:pointer; }
+input[type="text"], input[type="date"] { padding:8px; width:100%; max-width:320px; }

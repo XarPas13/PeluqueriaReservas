@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Admin - Reservas</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main>
+    <h1>Panel admin - Reservas</h1>
+    <p>Acceso protegido por autenticación básica del navegador.</p>
+    <div class="box">
+      <button id="load">Cargar reservas</button>
+      <div id="list"></div>
+    </div>
+  </main>
+  <script>
+    document.getElementById('load').addEventListener('click', async () => {
+      const list = document.getElementById('list');
+      list.innerHTML = 'Cargando...';
+      try {
+        const res = await fetch('/api/admin/reservations');
+        if (!res.ok) {
+          const e = await res.json();
+          list.innerHTML = '<p style="color:red">'+(e.error||'Error')+'</p>';
+          return;
+        }
+        const data = await res.json();
+        if (!data.reservations.length) {
+          list.innerHTML = '<p>No hay reservas</p>';
+          return;
+        }
+        const table = document.createElement('table');
+        table.border = 1;
+        table.cellPadding = 6;
+        const header = table.insertRow();
+        ['ID','Fecha','Hora','Nombre','Contacto','Duración','Peluquero','Creada','Acciones'].forEach(t => {
+          const th = document.createElement('th'); th.textContent = t; header.appendChild(th);
+        });
+        data.reservations.forEach(r => {
+          const row = table.insertRow();
+          row.insertCell().textContent = r.id;
+          row.insertCell().textContent = r.date;
+          row.insertCell().textContent = r.time;
+          row.insertCell().textContent = r.name;
+          row.insertCell().textContent = r.contact;
+          row.insertCell().textContent = r.duration+'m';
+          row.insertCell().textContent = r.barber || '-';
+          row.insertCell().textContent = r.created_at;
+          const actions = row.insertCell();
+          const del = document.createElement('button');
+          del.textContent = 'Eliminar';
+          del.addEventListener('click', async () => {
+            if (!confirm('Confirmar eliminar reserva ID '+r.id+'?')) return;
+            const resDel = await fetch('/api/admin/reservations/'+r.id, { method: 'DELETE' });
+            if (!resDel.ok) {
+              const e = await resDel.json();
+              alert('Error: '+(e.error||''));
+              return;
+            }
+            alert('Eliminada');
+            document.getElementById('load').click();
+          });
+          actions.appendChild(del);
+        });
+        list.innerHTML = '';
+        list.appendChild(table);
+      } catch (e) {
+        list.innerHTML = '<p style="color:red">Error de red</p>';
+      }
+    });
+  </script>
+</body>
+</html>

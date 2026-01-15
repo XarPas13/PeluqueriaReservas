@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Reservas - Peluquería</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main>
+    <h1>Reservar cita - Peluquería</h1>
+
+    <section class="box">
+      <label for="date">Selecciona fecha:</label>
+      <input type="date" id="date" />
+    </section>
+
+    <section class="box" id="slots-section" style="display:none;">
+      <h2>Franja horaria disponibles</h2>
+      <div id="slots"></div>
+    </section>
+
+    <section class="box" id="form-section" style="display:none;">
+      <h2>Confirmar reserva</h2>
+      <form id="reserve-form">
+        <input type="hidden" id="slot-time" />
+        <p>Fecha: <span id="selected-date"></span></p>
+        <p>Hora: <span id="selected-time"></span></p>
+        <label>Nombre:<br /><input type="text" id="name" required /></label><br/>
+        <label>Contacto (tel/email):<br /><input type="text" id="contact" required /></label><br/>
+        <button type="submit">Reservar</button>
+        <button type="button" id="cancel-reserve">Cancelar</button>
+      </form>
+      <div id="reserve-msg"></div>
+    </section>
+
+    <footer>
+      <p><a href="/admin.html">Panel Admin</a> (requiere usuario/clave)</p>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
