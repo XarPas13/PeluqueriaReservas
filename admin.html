@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Admin - Reservas</title>
+  <title>Panel admin - Reservas</title>
   <link rel="stylesheet" href="/styles.css" />
   <style>
     .week-nav { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
@@ -34,10 +34,11 @@
         <button id="prev-week">← Semana anterior</button>
         <button id="next-week">Semana siguiente →</button>
         <button id="load-week">Cargar semana</button>
-        <span class="small">La vista muestra Lunes → Sábado. Columnas: peluqueros. Filas: todas las franjas del día.</span>
       </div>
 
-      <div id="calendar"></div>
+      <span class="small">La vista muestra Lunes → Sábado. Columnas: peluqueros. Filas: todas las franjas del día.</span>
+
+      <div id="calendar" style="margin-top:12px"></div>
     </div>
   </main>
 
@@ -66,12 +67,16 @@
     });
     loadBtn.addEventListener('click', () => loadWeek(weekDateInput.value));
 
+    // Cargar la semana por defecto al abrir la página
+    loadWeek(weekDateInput.value);
+
     async function loadWeek(date) {
       calendarDiv.innerHTML = 'Cargando...';
       try {
+        // Nota: la ruta está protegida por basic auth en el servidor; el navegador solicitará credenciales si es necesario.
         const res = await fetch('/api/admin/weekly?date=' + date);
         if (!res.ok) {
-          const e = await res.json();
+          const e = await res.json().catch(()=>({error:res.statusText}));
           calendarDiv.innerHTML = '<p style="color:red">'+(e.error||'Error')+'</p>';
           return;
         }
@@ -80,6 +85,13 @@
       } catch (e) {
         calendarDiv.innerHTML = '<p style="color:red">Error de red</p>';
       }
+    }
+
+    function escapeHtml(s) {
+      if (!s) return '';
+      return String(s).replace(/[&<>"']/g, function (m) {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m];
+      });
     }
 
     function renderWeek(data) {
@@ -141,36 +153,26 @@
                   if (!confirm('Confirmar eliminar reserva ID '+r.id+'?')) return;
                   const resDel = await fetch('/api/admin/reservations/'+r.id, { method: 'DELETE' });
                   if (!resDel.ok) {
-                    const e = await resDel.json();
+                    const e = await resDel.json().catch(()=>({error:resDel.statusText}));
                     alert('Error: '+(e.error||''));
                     return;
                   }
-                  alert('Eliminada');
+                  // recargar la semana actual
                   loadWeek(weekDateInput.value);
                 });
                 infoWrap.appendChild(btn);
                 cell.appendChild(infoWrap);
               } else {
-                cell.textContent = ''; // vacío = libre
+                cell.textContent = ''; // disponible
               }
             });
+            // fin forEach barbers
           });
-
           dayBlock.appendChild(table);
         }
         calendarDiv.appendChild(dayBlock);
       });
     }
-
-    // util escapar HTML simple
-    function escapeHtml(s) {
-      return String(s || '').replace(/[&<>"']/g, function(m) {
-        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
-      });
-    }
-
-    // cargar semana inicial
-    loadWeek(weekDateInput.value);
   </script>
 </body>
 </html>
