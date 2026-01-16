@@ -5,71 +5,172 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Admin - Reservas</title>
   <link rel="stylesheet" href="/styles.css" />
+  <style>
+    .week-nav { display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+    .day-block { margin-bottom:18px; }
+    .calendar-table { border-collapse: collapse; width:100%; }
+    .calendar-table th, .calendar-table td { border:1px solid #ddd; padding:6px; text-align:center; vertical-align:middle; }
+    .calendar-empty { color:#666; font-style:italic; padding:8px; }
+    .barber-name { font-weight:bold; }
+    .controls { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+    .small { font-size:0.9em; color:#555; }
+    .admin-res-info { display:flex; flex-direction:column; gap:4px; align-items:center; }
+    .admin-logo { width:28px; height:auto; display:block; margin:0 auto 4px; opacity:0.95; }
+  </style>
 </head>
 <body>
   <main>
-    <h1>Panel admin - Reservas</h1>
+    <header style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+      <img src="/images/logo.png" alt="Logo Peluquería" class="site-logo" />
+      <h1 style="margin:0">Panel admin - Reservas</h1>
+    </header>
+
     <p>Acceso protegido por autenticación básica del navegador.</p>
+
     <div class="box">
-      <button id="load">Cargar reservas</button>
-      <div id="list"></div>
+      <div class="controls">
+        <label for="week-date">Fecha (cualquier día de la semana):</label>
+        <input type="date" id="week-date" />
+        <button id="prev-week">← Semana anterior</button>
+        <button id="next-week">Semana siguiente →</button>
+        <button id="load-week">Cargar semana</button>
+        <span class="small">La vista muestra Lunes → Sábado. Columnas: peluqueros. Filas: todas las franjas del día.</span>
+      </div>
+
+      <div id="calendar"></div>
     </div>
   </main>
+
   <script>
-    document.getElementById('load').addEventListener('click', async () => {
-      const list = document.getElementById('list');
-      list.innerHTML = 'Cargando...';
+    const weekDateInput = document.getElementById('week-date');
+    const calendarDiv = document.getElementById('calendar');
+    const prevBtn = document.getElementById('prev-week');
+    const nextBtn = document.getElementById('next-week');
+    const loadBtn = document.getElementById('load-week');
+
+    // poner fecha por defecto hoy
+    const today = new Date();
+    weekDateInput.value = today.toISOString().slice(0,10);
+
+    function addDays(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0,10);
+    }
+
+    prevBtn.addEventListener('click', () => {
+      weekDateInput.value = addDays(weekDateInput.value, -7);
+    });
+    nextBtn.addEventListener('click', () => {
+      weekDateInput.value = addDays(weekDateInput.value, 7);
+    });
+    loadBtn.addEventListener('click', () => loadWeek(weekDateInput.value));
+
+    async function loadWeek(date) {
+      calendarDiv.innerHTML = 'Cargando...';
       try {
-        const res = await fetch('/api/admin/reservations');
+        const res = await fetch('/api/admin/weekly?date=' + date);
         if (!res.ok) {
           const e = await res.json();
-          list.innerHTML = '<p style="color:red">'+(e.error||'Error')+'</p>';
+          calendarDiv.innerHTML = '<p style="color:red">'+(e.error||'Error')+'</p>';
           return;
         }
         const data = await res.json();
-        if (!data.reservations.length) {
-          list.innerHTML = '<p>No hay reservas</p>';
-          return;
-        }
-        const table = document.createElement('table');
-        table.border = 1;
-        table.cellPadding = 6;
-        const header = table.insertRow();
-        ['ID','Fecha','Hora','Nombre','Contacto','Duración','Peluquero','Creada','Acciones'].forEach(t => {
-          const th = document.createElement('th'); th.textContent = t; header.appendChild(th);
-        });
-        data.reservations.forEach(r => {
-          const row = table.insertRow();
-          row.insertCell().textContent = r.id;
-          row.insertCell().textContent = r.date;
-          row.insertCell().textContent = r.time;
-          row.insertCell().textContent = r.name;
-          row.insertCell().textContent = r.contact;
-          row.insertCell().textContent = r.duration+'m';
-          row.insertCell().textContent = r.barber || '-';
-          row.insertCell().textContent = r.created_at;
-          const actions = row.insertCell();
-          const del = document.createElement('button');
-          del.textContent = 'Eliminar';
-          del.addEventListener('click', async () => {
-            if (!confirm('Confirmar eliminar reserva ID '+r.id+'?')) return;
-            const resDel = await fetch('/api/admin/reservations/'+r.id, { method: 'DELETE' });
-            if (!resDel.ok) {
-              const e = await resDel.json();
-              alert('Error: '+(e.error||''));
-              return;
-            }
-            alert('Eliminada');
-            document.getElementById('load').click();
-          });
-          actions.appendChild(del);
-        });
-        list.innerHTML = '';
-        list.appendChild(table);
+        renderWeek(data);
       } catch (e) {
-        list.innerHTML = '<p style="color:red">Error de red</p>';
+        calendarDiv.innerHTML = '<p style="color:red">Error de red</p>';
       }
-    });
+    }
+
+    function renderWeek(data) {
+      // data: { weekStart, weekEnd, barbers: [..], days: [{date, times:[..], reservations:{ time: { barberId: {...} }}}] }
+      calendarDiv.innerHTML = '';
+      const barbers = data.barbers || [];
+
+      data.days.forEach(day => {
+        const dayBlock = document.createElement('div');
+        dayBlock.className = 'day-block';
+        const h = document.createElement('h3');
+        h.textContent = day.date;
+        dayBlock.appendChild(h);
+
+        if (!day.times || day.times.length === 0) {
+          const p = document.createElement('div');
+          p.className = 'calendar-empty';
+          p.textContent = 'Día cerrado (sin franjas)';
+          dayBlock.appendChild(p);
+        } else {
+          const table = document.createElement('table');
+          table.className = 'calendar-table';
+          const thead = table.createTHead();
+          const hr = thead.insertRow();
+          const thTime = document.createElement('th');
+          thTime.textContent = 'Hora';
+          hr.appendChild(thTime);
+          barbers.forEach(b => {
+            const th = document.createElement('th');
+            th.className = 'barber-name';
+            th.textContent = b;
+            hr.appendChild(th);
+          });
+
+          const tbody = table.createTBody();
+          day.times.forEach(t => {
+            const row = tbody.insertRow();
+            row.insertCell().textContent = t;
+            barbers.forEach((b, index) => {
+              const cell = row.insertCell();
+              const barberId = String(index + 1);
+              const r = (day.reservations && day.reservations[t] && day.reservations[t][barberId]) || null;
+              if (r) {
+                // mostrar logo, nombre y contacto y botón eliminar
+                const infoWrap = document.createElement('div');
+                infoWrap.className = 'admin-res-info';
+                const img = document.createElement('img');
+                img.src = '/images/logo.png';
+                img.alt = 'Logo';
+                img.className = 'admin-logo';
+                infoWrap.appendChild(img);
+                const info = document.createElement('div');
+                info.innerHTML = `<strong>${escapeHtml(r.name)}</strong><br/><span class="small">${escapeHtml(r.contact)}</span>`;
+                infoWrap.appendChild(info);
+                const btn = document.createElement('button');
+                btn.textContent = 'Eliminar';
+                btn.style.marginTop = '6px';
+                btn.addEventListener('click', async () => {
+                  if (!confirm('Confirmar eliminar reserva ID '+r.id+'?')) return;
+                  const resDel = await fetch('/api/admin/reservations/'+r.id, { method: 'DELETE' });
+                  if (!resDel.ok) {
+                    const e = await resDel.json();
+                    alert('Error: '+(e.error||''));
+                    return;
+                  }
+                  alert('Eliminada');
+                  loadWeek(weekDateInput.value);
+                });
+                infoWrap.appendChild(btn);
+                cell.appendChild(infoWrap);
+              } else {
+                cell.textContent = ''; // vacío = libre
+              }
+            });
+          });
+
+          dayBlock.appendChild(table);
+        }
+        calendarDiv.appendChild(dayBlock);
+      });
+    }
+
+    // util escapar HTML simple
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, function(m) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+      });
+    }
+
+    // cargar semana inicial
+    loadWeek(weekDateInput.value);
   </script>
 </body>
 </html>

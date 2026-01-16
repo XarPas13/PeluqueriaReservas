@@ -88,7 +88,8 @@ reserveForm.addEventListener('submit', async (ev) => {
       loadSlotsFor(date);
       return;
     }
-    reserveMsg.innerHTML = `<span style="color:green">Reserva creada. ID: ${data.id}. Peluquero asignado: ${data.barber}</span>`;
+    // Mostrar logo y mensaje de éxito
+    reserveMsg.innerHTML = `<div style="display:flex;align-items:center;gap:8px;"><img src="/images/logo.png" alt="Logo" class="res-logo-inline" /><span style="color:green">Reserva creada. ID: ${data.id}. Peluquero asignado: ${data.barber}</span></div>`;
     reserveForm.reset();
     formSection.style.display = 'none';
     loadSlotsFor(date);
@@ -100,6 +101,3 @@ reserveForm.addEventListener('submit', async (ev) => {
 cancelReserveBtn.addEventListener('click', () => {
   formSection.style.display = 'none';
 });
-
-// Cargar slots del día inicial
-loadSlotsFor(dateInput.value);

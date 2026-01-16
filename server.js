@@ -16,7 +16,15 @@ app.use(express.static('public'));
 const PORT = process.env.PORT || 3000;
 const TIMEZONE = process.env.TIMEZONE || 'Europe/Madrid';
 const SLOT_MINUTES = parseInt(process.env.SLOT_MINUTES || '30', 10);
-const MAX_PER_SLOT = parseInt(process.env.MAX_PER_SLOT || '4', 10);
+
+// BARBERS: lista de nombres separados por coma. Ej: "Alicia,Beto,Carla,Diego,Elena"
+const BARBERS = (process.env.BARBERS || 'Alicia,Beto,Carla,Diego,Elena')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+// Por compatibilidad con versiones antiguas, MAX_PER_SLOT por defecto será el número de peluqueros
+const MAX_PER_SLOT = parseInt(process.env.MAX_PER_SLOT || String(BARBERS.length || 4), 10);
 
 // Admin credentials
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
@@ -117,7 +125,7 @@ app.post('/api/reservations', (req, res) => {
             if (err2) return res.status(500).json({ error: 'db error' });
             if (existing) return res.status(400).json({ error: 'Ya existe una reserva igual en ese slot' });
 
-            // asignar barber: buscar ID 1..4 no usado en ese slot
+            // asignar barber: buscar ID 1..N no usado en ese slot
             db.all(
               `SELECT barber FROM reservations WHERE date = ? AND time = ?`,
               [date, time],
@@ -125,7 +133,8 @@ app.post('/api/reservations', (req, res) => {
                 if (err3) return res.status(500).json({ error: 'db error' });
                 const used = new Set(rows.map(r => r.barber).filter(x => x));
                 let assigned = null;
-                for (let b = 1; b <= MAX_PER_SLOT; b++) {
+                const barberCount = Math.max(1, BARBERS.length);
+                for (let b = 1; b <= barberCount; b++) {
                   if (!used.has(b)) { assigned = b; break; }
                 }
 
@@ -160,7 +169,7 @@ app.post('/api/reservations', (req, res) => {
   }
 });
 
-// Admin: listar reservas
+// Admin: listar reservas (sin estructura)
 app.get('/api/admin/reservations', basicAuth({
   users: { [ADMIN_USER]: ADMIN_PASS },
   challenge: true
@@ -169,6 +178,65 @@ app.get('/api/admin/reservations', basicAuth({
     if (err) return res.status(500).json({ error: 'db error' });
     res.json({ reservations: rows });
   });
+});
+
+// Admin: weekly view (estructura para calendario semanal)
+// Query: ?date=YYYY-MM-DD (cualquier día de la semana) — devuelve la semana (Lun..Sáb) donde está la fecha
+// Ahora devuelve TODAS las franjas (times) generadas por generateSlotsForDate para cada día
+app.get('/api/admin/weekly', basicAuth({
+  users: { [ADMIN_USER]: ADMIN_PASS },
+  challenge: true
+}), (req, res) => {
+  const dateParam = req.query.date || DateTime.now().setZone(TIMEZONE).toISODate();
+  const dt = DateTime.fromISO(dateParam, { zone: TIMEZONE });
+  // calcular lunes de la semana: weekday 1 = Monday
+  const monday = dt.minus({ days: dt.weekday - 1 }).startOf('day');
+  const days = [];
+  for (let i = 0; i < 6; i++) { // Lunes (0) .. Sábado (5)
+    const d = monday.plus({ days: i });
+    days.push(d.toISODate());
+  }
+  const start = days[0];
+  const end = days[days.length - 1];
+
+  db.all(
+    `SELECT * FROM reservations WHERE date BETWEEN ? AND ? ORDER BY date ASC, time ASC, barber ASC`,
+    [start, end],
+    (err, rows) => {
+      if (err) return res.status(500).json({ error: 'db error' });
+      // organizar por día y por hora y por barber
+      const byDay = {};
+      for (const d of days) byDay[d] = {};
+      rows.forEach(r => {
+        if (!byDay[r.date]) byDay[r.date] = {};
+        if (!byDay[r.date][r.time]) byDay[r.date][r.time] = {};
+        byDay[r.date][r.time][String(r.barber)] = {
+          id: r.id,
+          name: r.name,
+          contact: r.contact,
+          duration: r.duration,
+          created_at: r.created_at
+        };
+      });
+
+      // para cada día devolver TODAS las franjas usando generateSlotsForDate
+      const daysData = days.map(d => {
+        const times = generateSlotsForDate(d); // <-- todas las franjas del día
+        return {
+          date: d,
+          times: times,
+          reservations: byDay[d] || {}
+        };
+      });
+
+      res.json({
+        weekStart: start,
+        weekEnd: end,
+        barbers: BARBERS, // array de nombres
+        days: daysData
+      });
+    }
+  );
 });
 
 // Admin: borrar/cancelar reserva
